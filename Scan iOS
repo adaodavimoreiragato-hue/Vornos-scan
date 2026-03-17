@@ -1,0 +1,100 @@
+// 💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠
+// 💠                                         💠
+// 💠          INSIGHTS SCREEN                💠
+// 💠       NETWORK SECURITY SCAN             💠
+// 💠                                         💠
+// 💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠💠
+
+let fm = FileManager.iCloud()
+let path;
+
+// --- INICIALIZAÇÃO ---
+console.log("🔵 Iniciando protocolos [INSIGHTS SCREEN]...")
+
+try {
+  let selectedPaths = await DocumentPicker.open(["public.item", "public.json"])
+  path = selectedPaths[0]
+} catch(e) {
+  console.log("🔹 Scan cancelado.")
+  return
+}
+
+let content = fm.readString(path)
+let lines = content.split("\n")
+
+let logsSuspeitos = []
+let encontrouJogo = false
+
+// --- WHITELIST DE CONFIANÇA (Padrão 100desaforo) ---
+const whitelist = [
+  "garena", "freefire", "facebook", "apple", "google", "akamai", 
+  "aws", "amazon", "crashlytics", "adjust", "appsflyer", "digicert",
+  "purplevioleto", "ggblueshark", "ggpolarbear", "app-measurement",
+  "firebase", "itunes", "fbcdn", "doubleclick", "gstatic", "icloud"
+]
+
+for (let line of lines) {
+  if (line.trim() === "") continue
+  try {
+    let entry = JSON.parse(line)
+    let appID = (entry.bundleID || entry.accessor || "").toLowerCase()
+    
+    // Rastreia FF Normal e FF Max
+    if (appID.includes("freefire") || appID.includes("dts")) {
+      encontrouJogo = true
+      let domain = (entry.domain || "").toLowerCase()
+      
+      if (domain !== "") {
+        let ehConhecido = whitelist.some(item => domain.includes(item))
+        
+        if (!ehConhecido) {
+          logsSuspeitos.push({
+            app: appID.includes("max") ? "MAX" : "NORMAL",
+            dom: domain
+          })
+        }
+      }
+    }
+  } catch (e) {}
+}
+
+// --- CONSTRUÇÃO DO RELATÓRIO VISUAL ---
+
+let cabecalho = `💠💠💠 INSIGHTS SCREEN 💠💠💠\n`
+cabecalho += `       SISTEMA DE VARREDURA\n`
+cabecalho += `_________________________________\n\n`
+
+let corpo = ""
+
+if (!encontrouJogo) {
+  corpo = "❌ STATUS: JOGO NÃO RASTREADO\n"
+  corpo += "🔹 Jogue uma partida e exporte um novo log."
+} else {
+  let unicos = [...new Map(logsSuspeitos.map(item => [item.dom, item])).values()]
+  
+  if (unicos.length > 0) {
+    corpo = "⚠️ ALERTA: CONEXÕES DESCONHECIDAS\n\n"
+    unicos.forEach(item => {
+      corpo += `🔵 [${item.app}] → ${item.dom}\n`
+    })
+    corpo += "\n💠 Verifique se houve alteração manual."
+  } else {
+    corpo = "✅ STATUS: SISTEMA LIMPO\n\n"
+    corpo += "Nenhuma conexão externa suspeita detectada."
+  }
+}
+
+let rodape = `\n_________________________________\n`
+rodape += `CRIADO POR: Vornos hook [INSIGHTS SCREEN]`
+
+let resultadoFinal = cabecalho + corpo + rodape
+
+// Saída Visual
+console.log(resultadoFinal)
+QuickLook.present(resultadoFinal)
+
+// Notificação
+let n = new Notification()
+n.title = "💠 INSIGHTS SCREEN"
+n.body = "Varredura concluída com sucesso."
+n.schedule()
